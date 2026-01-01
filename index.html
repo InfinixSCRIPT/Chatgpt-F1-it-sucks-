@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Formula 1 Yarış Oyunu</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0b0b0b;
+      color: #fff;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      margin: 0 auto;
+      background: linear-gradient(#555, #333);
+    }
+    #hud {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      font-size: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    Mesafe: <span id="distance">0</span> m<br />
+    Hız: <span id="speed">0</span> km/h<br />
+    Sıra: <span id="position">-</span>
+  </div>
+  <canvas id="game" width="900" height="600"></canvas>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const roadWidth = 420;
+    const roadCenter = canvas.width / 2;
+
+    let keys = {};
+    let distance = 0;
+    const finishDistance = 100000; // 100.000 metre
+
+    const player = {
+      x: roadCenter,
+      y: canvas.height - 140,
+      speed: 0,
+      maxSpeed: 320,
+      accel: 0.35,
+      turnSpeed: 4,
+      width: 40,
+      height: 70
+    };
+
+    const aiCars = [];
+    for (let i = 0; i < 5; i++) {
+      aiCars.push({
+        x: roadCenter + (i - 2) * 70,
+        y: -i * 300,
+        speed: 180 + Math.random() * 80,
+        width: 40,
+        height: 70
+      });
+    }
+
+    let curve = 0;
+    let curveTarget = 0;
+
+    document.addEventListener("keydown", e => keys[e.key] = true);
+    document.addEventListener("keyup", e => keys[e.key] = false);
+
+    function update() {
+      // Viraj sistemi
+      if (Math.random() < 0.01) {
+        curveTarget = (Math.random() - 0.5) * 3;
+      }
+      curve += (curveTarget - curve) * 0.01;
+
+      // Hız
+      if (keys["ArrowUp"]) player.speed += player.accel;
+      else player.speed -= player.accel * 0.5;
+
+      player.speed = Math.max(0, Math.min(player.speed, player.maxSpeed));
+
+      // Direksiyon
+      if (keys["ArrowLeft"]) player.x -= player.turnSpeed;
+      if (keys["ArrowRight"]) player.x += player.turnSpeed;
+
+      player.x -= curve * player.speed * 0.02;
+
+      // Yol dışı cezası YOK (penaltısız)
+      const roadLeft = roadCenter - roadWidth / 2;
+      const roadRight = roadCenter + roadWidth / 2;
+      player.x = Math.max(roadLeft, Math.min(player.x, roadRight));
+
+      // Mesafe
+      distance += player.speed * 0.05;
+
+      // AI arabalar
+      aiCars.forEach(car => {
+        car.y += (player.speed - car.speed) * 0.05;
+        car.x -= curve * car.speed * 0.02;
+
+        if (car.y > canvas.height + 100) {
+          car.y = -300;
+          car.x = roadCenter + (Math.random() - 0.5) * (roadWidth - 60);
+        }
+
+        // Çarpışma – oyun bitmez, sadece hız düşer
+        if (
+          player.x < car.x + car.width &&
+          player.x + player.width > car.x &&
+          player.y < car.y + car.height &&
+          player.y + player.height > car.y
+        ) {
+          player.speed *= 0.85;
+        }
+      });
+    }
+
+    function drawRoad() {
+      ctx.fillStyle = "#1a1a1a";
+      ctx.beginPath();
+      ctx.moveTo(roadCenter - roadWidth / 2 + curve * 100, 0);
+      ctx.lineTo(roadCenter + roadWidth / 2 + curve * 100, 0);
+      ctx.lineTo(roadCenter + roadWidth / 2 - curve * 100, canvas.height);
+      ctx.lineTo(roadCenter - roadWidth / 2 - curve * 100, canvas.height);
+      ctx.fill();
+    }
+
+    function drawCar(car, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(car.x - car.width / 2, car.y, car.width, car.height);
+
+      ctx.fillStyle = "#000";
+      ctx.fillRect(car.x - car.width / 2 + 5, car.y + 10, 10, 15);
+      ctx.fillRect(car.x + car.width / 2 - 15, car.y + 10, 10, 15);
+      ctx.fillRect(car.x - car.width / 2 + 5, car.y + car.height - 25, 10, 15);
+      ctx.fillRect(car.x + car.width / 2 - 15, car.y + car.height - 25, 10, 15);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      drawRoad();
+
+      aiCars.forEach(car => drawCar(car, "#d32f2f"));
+      drawCar(player, "#ffeb3b");
+
+      document.getElementById("distance").textContent = Math.floor(distance);
+      document.getElementById("speed").textContent = Math.floor(player.speed);
+
+      const ahead = aiCars.filter(c => c.y < player.y).length;
+      document.getElementById("position").textContent = `${ahead + 1} / ${aiCars.length + 1}`;
+
+      if (distance >= finishDistance) {
+        ctx.fillStyle = "rgba(0,0,0,0.7)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#fff";
+        ctx.font = "36px Arial";
+        ctx.fillText("YARIŞ BİTTİ!", 320, 260);
+        ctx.font = "22px Arial";
+        ctx.fillText("Sıralama: " + (ahead + 1), 360, 300);
+        return;
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    function loop() {
+      update();
+      draw();
+    }
+
+    loop();
+  </script>
+</body>
+</html>
